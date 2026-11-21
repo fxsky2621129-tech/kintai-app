@@ -11,14 +11,14 @@
 </style>
 </head>
 <body>
-<header><h1>燃料管理</h1><p>走行距離・給油量の月間記録</p></header>
+<header><h1>燃料管理</h1><p>オドメーター・給油量の月間記録</p></header>
 <main>
 <section class="panel"><h2>月間集計</h2><div class="row month"><button id="prev" type="button" aria-label="前月">◀</button><div class="grow"><input type="month" id="month" aria-label="集計年月"></div><button id="next" type="button" aria-label="翌月">▶</button><button id="today" type="button" class="small">今月</button></div>
-<div class="stats"><div class="stat"><span>総走行距離</span><strong id="totalKm">0</strong><small>km</small></div><div class="stat"><span>総給油量</span><strong id="totalL">0.00</strong><small>L</small></div><div class="stat eff"><span>参考燃費</span><div><strong id="eff">—</strong><small>km/L</small></div></div></div><div class="store-totals" id="storeTotals"></div><p class="hint">参考燃費＝総走行距離 ÷ 総給油量（タンク残量による差は未調整）</p></section>
-<section class="panel" id="entryPanel"><h2>日別入力</h2><form id="entry"><div class="fields"><div class="field"><label for="day">日付（曜日自動）</label><select id="day"></select></div><div class="field"><label for="km">その日の走行距離（km）</label><input id="km" type="number" inputmode="decimal" step="0.1" min="0" max="99999.9" placeholder="例：650"></div></div><label>給油記録</label><div id="fills"></div><button type="button" id="addFill" class="wide">＋ 給油を追加</button><p class="hint">給油しない日は距離だけ保存できます。同じ日に複数回給油した場合は追加してください。距離は日ごとの実走行距離です。</p><div class="actions"><button type="button" class="danger" id="clearDay">日別削除</button><button class="primary" type="submit">保存する</button></div><div class="notice" id="notice" role="status" aria-live="polite"></div></form></section>
-<section class="panel"><h2>月間記録一覧</h2><table class="monthlist"><thead><tr><th>日付</th><th>距離 km</th><th>給油店</th><th>給油 L</th><th></th></tr></thead><tbody id="monthRows"></tbody></table></section>
+<div class="stats"><div class="stat"><span>総走行距離</span><strong id="totalKm">0</strong><small>km</small></div><div class="stat"><span>総給油量</span><strong id="totalL">0.00</strong><small>L</small></div><div class="stat eff"><span>参考燃費</span><div><strong id="eff">—</strong><small>km/L</small></div></div></div><p class="hint" id="kmNotice"></p><div class="store-totals" id="storeTotals"></div><p class="hint">参考燃費＝総走行距離 ÷ 総給油量（タンク残量による差は未調整）</p></section>
+<section class="panel" id="entryPanel"><h2>日別入力</h2><form id="entry"><div class="fields"><div class="field"><label for="day">日付（曜日自動）</label><select id="day"></select></div><div class="field"><label for="odo">その時点のオドメーター（累計 km）</label><input id="odo" type="number" inputmode="decimal" step="0.1" min="0" max="99999999.9" placeholder="例：356780"><p class="hint" id="distancePreview" aria-live="polite"></p></div></div><label>給油記録</label><div id="fills"></div><button type="button" id="addFill" class="wide">＋ 給油を追加</button><p class="hint">給油しない日はオドメーターだけ保存できます。走行距離は前回のオドメーターとの差から自動計算します。最初の記録は基準値となり、走行距離は算出されません。同じ日に複数回給油した場合は追加してください。</p><div class="actions"><button type="button" class="danger" id="clearDay">日別削除</button><button class="primary" type="submit">保存する</button></div><div class="notice" id="notice" role="status" aria-live="polite"></div></form></section>
+<section class="panel"><h2>月間記録一覧</h2><table class="monthlist"><thead><tr><th>日付</th><th>オドメーター km</th><th>走行距離 km</th><th>給油店</th><th>給油 L</th><th></th></tr></thead><tbody id="monthRows"></tbody></table></section>
 <section class="panel"><h2>印刷・データ管理</h2><div class="field"><label for="vehicle">車両番号・氏名（任意、印刷用）</label><input type="text" id="vehicle" maxlength="60" placeholder="例：車両番号 1234"></div><button class="primary wide" id="print" type="button">A4 月間集計表を印刷 / PDF保存</button><p class="hint">印刷画面で用紙をA4・縦向きに設定してください。</p><div class="tools"><button type="button" id="backup">バックアップ保存</button><button type="button" id="restore">バックアップ復元</button><button type="button" id="csv">月間CSV 保存</button></div><input type="file" id="file" accept=".json,application/json" hidden style="display:none"><p class="hint">記録はこの端末・ブラウザに保存します。端末変更やブラウザのデータ削除に備え、定期的にバックアップしてください。GitHubに記録は送信されません。</p></section>
-<footer>燃料管理 v1.0</footer></main><section class="print-only" id="report"></section>
+<footer>燃料管理 v1.1</footer></main><section class="print-only" id="report"></section>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), stores=['吉田石油','エネオスウイング','エネフリ','西フリ'], weekdays=['日','月','火','水','木','金','土'], KEY='fuel-manager-v1';
@@ -27,32 +27,94 @@ let state={records:{},vehicle:''}, dirty=false, selectedDate='', currentMonth=lo
 const validMonth=v=>typeof v==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(v)&&Number(v.slice(0,4))>=1900&&Number(v.slice(0,4))<=9999;
 function daysIn(m){const [y,mo]=m.split('-').map(Number);return new Date(y,mo,0).getDate()}
 function validDate(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&validMonth(d.slice(0,7))&&+d.slice(8)>=1&&+d.slice(8)<=daysIn(d.slice(0,7))}
-function clean(data){if(!data||typeof data!=='object'||!data.records||typeof data.records!=='object'||Array.isArray(data.records))throw Error('バックアップ形式が正しくありません。');const out={records:{},vehicle:typeof data.vehicle==='string'?data.vehicle.slice(0,60):''};for(const [date,r] of Object.entries(data.records)){if(!validDate(date)||!r||!Array.isArray(r.fills)||!(r.km===null||typeof r.km==='number'&&Number.isFinite(r.km)&&r.km>=0&&r.km<=99999.9))throw Error('日別データが正しくありません。');const fills=r.fills.map(f=>{if(!f||!stores.includes(f.store)||typeof f.liters!=='number'||!Number.isFinite(f.liters)||f.liters<=0||f.liters>99999.99)throw Error('給油データが正しくありません。');return {store:f.store,liters:Math.round(f.liters*100)/100}});if(r.km!==null||fills.length)out.records[date]={km:r.km===null?null:Math.round(r.km*10)/10,fills};}return out}
+function clean(data){
+ if(!data||typeof data!=='object'||!data.records||typeof data.records!=='object'||Array.isArray(data.records))throw Error('バックアップ形式が正しくありません。');
+ const out={records:{},vehicle:typeof data.vehicle==='string'?data.vehicle.slice(0,60):''};
+ for(const [date,r] of Object.entries(data.records)){
+  if(!validDate(date)||!r||!Array.isArray(r.fills))throw Error('日別データが正しくありません。');
+  const hasOdo=Object.prototype.hasOwnProperty.call(r,'odo');
+  const raw=hasOdo?r.odo:r.km??null;
+  const max=hasOdo?99999999.9:99999.9;
+  if(!(raw===null||typeof raw==='number'&&Number.isFinite(raw)&&raw>=0&&raw<=max))throw Error('距離データが正しくありません。');
+  const fills=r.fills.map(f=>{if(!f||!stores.includes(f.store)||typeof f.liters!=='number'||!Number.isFinite(f.liters)||f.liters<=0||f.liters>99999.99)throw Error('給油データが正しくありません。');return {store:f.store,liters:Math.round(f.liters*100)/100}});
+  if(raw!==null||fills.length){const entry={fills};entry[hasOdo?'odo':'km']=raw===null?null:Math.round(raw*10)/10;out.records[date]=entry}
+ }
+ return out
+}
 let loadError='';try{let raw=localStorage.getItem(KEY);if(raw)state=clean(JSON.parse(raw))}catch(e){loadError='保存済み記録の読み込みに失敗しました。バックアップを確認してください。'}
 function persist(next){try{localStorage.setItem(KEY,JSON.stringify(next));state=next;return true}catch(e){notice('端末に保存できません。空き容量やブラウザ設定を確認してください。',true);return false}}
 function notice(s,error=false){$('notice').textContent=s;$('notice').classList.toggle('error',error)}
 function weekday(date){const [y,m,d]=date.split('-').map(Number);return new Date(y,m-1,d).getDay()}
 function fmt(n,p=1){return n.toLocaleString('ja-JP',{maximumFractionDigits:p})}function liters(n){return n.toLocaleString('ja-JP',{minimumFractionDigits:2,maximumFractionDigits:2})}
-function dailyTotals(r){const by=stores.map(s=>Math.round((r?.fills||[]).filter(f=>f.store===s).reduce((t,f)=>t+Math.round(f.liters*100),0))/100);return {km:r?.km??null,by,l:by.reduce((a,b)=>a+b,0)}}
-function monthly(m){const rows=Array.from({length:daysIn(m)},(_,i)=>{const date=m+'-'+pad(i+1);return {date,...dailyTotals(state.records[date])}});const km=rows.reduce((t,r)=>t+Math.round((r.km??0)*10),0)/10,by=stores.map((_,i)=>rows.reduce((t,r)=>t+Math.round(r.by[i]*100),0)/100),l=by.reduce((t,v)=>t+Math.round(v*100),0)/100;return {rows,km,by,l,eff:l>0&&rows.some(r=>r.km!==null)?km/l:null}}
+function odometerReadings(){return Object.keys(state.records).filter(date=>validDate(date)&&typeof state.records[date]?.odo==='number').sort().map(date=>({date,odo:state.records[date].odo}))}
+function precedingReading(date){let previous=null;for(const r of odometerReadings()){if(r.date>=date)break;previous=r}return previous}
+function followingReading(date){return odometerReadings().find(r=>r.date>date)||null}
+function updateDistancePreview(){
+ const e=$('distancePreview'),raw=$('odo').value,old=state.records[selectedDate];
+ if(raw===''){e.textContent=old&&!Object.prototype.hasOwnProperty.call(old,'odo')&&old.km!==null?'旧方式の走行距離 '+fmt(old.km)+' km を保持中です。新しいオドメーターを入力するとその日の記録が新方式に切り替わります。':'オドメーター累計距離を入力してください。初回は走行距離の基準値になります。';return}
+ const value=Number(raw),previous=precedingReading(selectedDate);
+ if(!Number.isFinite(value)||value<0){e.textContent='正しいオドメーター値を入力してください。';return}
+ if(!previous){e.textContent='初回記録：'+fmt(value)+' km（前回値がないため区間走行距離は計算できません）';return}
+ if(value<previous.odo){e.textContent='前回記録 '+previous.date+'（'+fmt(previous.odo)+' km）より小さい値です。確認してください。';return}
+ e.textContent='前回記録 '+previous.date+'（'+fmt(previous.odo)+' km）からの走行距離：'+fmt(Math.round((value-previous.odo)*10)/10)+' km'
+}
+function dailyTotals(date,deltaMap){
+ const r=state.records[date],hasOdo=r&&Object.prototype.hasOwnProperty.call(r,'odo'),odo=typeof r?.odo==='number'?r.odo:null;
+ const km=odo!==null?(deltaMap.get(date)??null):hasOdo?null:(r?.km??null);
+ const by=stores.map(s=>Math.round((r?.fills||[]).filter(f=>f.store===s).reduce((t,f)=>t+Math.round(f.liters*100),0))/100);
+ return {odo,km,legacy:!hasOdo&&typeof r?.km==='number',unknown:odo!==null&&km===null,by,l:by.reduce((a,b)=>a+b,0)}
+}
+function monthly(m){
+ const deltaMap=new Map();let previous=null;
+ for(const reading of odometerReadings()){
+  deltaMap.set(reading.date,previous&&reading.odo>=previous.odo?Math.round((reading.odo-previous.odo)*10)/10:null);
+  previous=reading;
+ }
+ const rows=Array.from({length:daysIn(m)},(_,i)=>{const date=m+'-'+pad(i+1);return {date,...dailyTotals(date,deltaMap)}});
+ const km=rows.reduce((t,r)=>t+Math.round((r.km??0)*10),0)/10;
+ const by=stores.map((_,i)=>rows.reduce((t,r)=>t+Math.round(r.by[i]*100),0)/100),l=by.reduce((t,v)=>t+Math.round(v*100),0)/100;
+ return {rows,km,by,l,unknown:rows.some(r=>r.unknown),legacy:rows.some(r=>r.legacy),eff:l>0&&rows.some(r=>r.km!==null)?km/l:null}
+}
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 function addFill(f={store:'',liters:''},mark=true){const row=el('div',undefined,'fill');const sl=el('label','店名');const sel=el('select');sel.setAttribute('aria-label','給油店');sel.append(new Option('店名を選択',''));stores.forEach(s=>sel.append(new Option(s,s)));sel.value=f.store;const ll=el('label','給油量（L）');const inp=el('input');inp.type='number';inp.inputMode='decimal';inp.min='0.01';inp.max='99999.99';inp.step='0.01';inp.placeholder='0.00';inp.value=f.liters;inp.setAttribute('aria-label','給油量（L）');const del=el('button','×');del.type='button';del.setAttribute('aria-label','この給油欄を削除');del.addEventListener('click',()=>{row.remove();dirty=true});const a=el('div'),b=el('div');a.append(sl,sel);b.append(ll,inp);row.append(a,b,del);row.sel=sel;row.inp=inp;$('fills').append(row);if(mark)dirty=true}
-function loadDay(date){selectedDate=date;$('day').value=date;const r=state.records[date];$('km').value=r?.km??'';$('fills').replaceChildren();(r?.fills||[]).forEach(f=>addFill(f,false));if(!r?.fills?.length)addFill(undefined,false);dirty=false;notice('');renderRows()}
+function loadDay(date){selectedDate=date;$('day').value=date;const r=state.records[date];$('odo').value=r?.odo??'';$('fills').replaceChildren();(r?.fills||[]).forEach(f=>addFill(f,false));if(!r?.fills?.length)addFill(undefined,false);dirty=false;notice('');updateDistancePreview();renderRows()}
 function allowChange(){return !dirty||confirm('未保存の入力があります。保存せずに移動しますか？')}
 function setMonth(m,preferred){if(!validMonth(m))return;currentMonth=m;$('month').value=m;$('day').replaceChildren();for(let d=1;d<=daysIn(m);d++){const k=m+'-'+pad(d);$('day').append(new Option(d+'日（'+weekdays[weekday(k)]+'）',k))}loadDay(preferred&&preferred.startsWith(m+'-')&&validDate(preferred)?preferred:m+'-01');render()}
 function changeMonth(m){if(!validMonth(m)||!allowChange()){$('month').value=currentMonth;return}setMonth(m,m===localMonth()?localDate():null)}
 function shiftMonth(delta){const [y,m]=currentMonth.split('-').map(Number), d=new Date(y,m-1+delta,1);changeMonth(d.getFullYear()+'-'+pad(d.getMonth()+1))}
-function renderRows(){const b=$('monthRows');b.replaceChildren();for(const r of monthly(currentMonth).rows){const tr=el('tr',undefined,r.date===selectedDate?'current':'');const w=weekday(r.date);tr.append(el('td',Number(r.date.slice(8))+'日 '+weekdays[w],w===0?'sun':w===6?'sat':''),el('td',r.km===null?'—':fmt(r.km)),el('td',stores.filter((_,i)=>r.by[i]>0).join('・')||'—','shop'),el('td',r.l?liters(r.l):'—'));const td=el('td'),bt=el('button','入力');bt.type='button';bt.addEventListener('click',()=>{if(r.date!==selectedDate&&!allowChange())return;if(r.date!==selectedDate)loadDay(r.date);$('entryPanel').scrollIntoView({behavior:'smooth',block:'start'})});td.append(bt);tr.append(td);b.append(tr)}}
-function render(){const m=monthly(currentMonth);$('totalKm').textContent=fmt(m.km);$('totalL').textContent=liters(m.l);$('eff').textContent=m.eff===null?'—':m.eff.toFixed(2);$('storeTotals').replaceChildren();stores.forEach((s,i)=>{const x=el('div');x.append(el('span',s),el('strong',liters(m.by[i])+' L'));$('storeTotals').append(x)});renderRows()}
-$('entry').addEventListener('input',e=>{if(e.target.id!=='day')dirty=true});$('entry').addEventListener('change',e=>{if(e.target.id!=='day')dirty=true});$('day').addEventListener('change',()=>{const d=$('day').value;if(!allowChange()){$('day').value=selectedDate;return}loadDay(d)});$('addFill').onclick=()=>addFill();$('month').onchange=()=>changeMonth($('month').value);$('prev').onclick=()=>shiftMonth(-1);$('next').onclick=()=>shiftMonth(1);$('today').onclick=()=>changeMonth(localMonth());
-$('entry').addEventListener('submit',e=>{e.preventDefault();const v=$('km').value, km=v===''?null:Number(v);if(km!==null&&(!Number.isFinite(km)||km<0||km>99999.9)){notice('走行距離を確認してください。',true);return}const fills=[];for(const row of $('fills').children){const store=row.sel.value,raw=row.inp.value,n=Number(raw);if(!store&&raw==='')continue;if(!stores.includes(store)||raw===''||!Number.isFinite(n)||n<=0||n>99999.99){notice('店名と正しい給油量を入力してください。',true);return}fills.push({store,liters:Math.round(n*100)/100})}if(km===null&&!fills.length){notice('距離または給油情報を入力してください。',true);return}const next={...state,records:{...state.records,[selectedDate]:{km:km===null?null:Math.round(km*10)/10,fills}}};if(persist(next)){dirty=false;render();notice(selectedDate.replaceAll('-','/')+' の記録を保存しました。')}});
+function renderRows(){const b=$('monthRows');b.replaceChildren();for(const r of monthly(currentMonth).rows){const tr=el('tr',undefined,r.date===selectedDate?'current':'');const w=weekday(r.date);tr.append(el('td',Number(r.date.slice(8))+'日 '+weekdays[w],w===0?'sun':w===6?'sat':''),el('td',r.odo===null?'—':fmt(r.odo)),el('td',r.km===null?'—':fmt(r.km)),el('td',stores.filter((_,i)=>r.by[i]>0).join('・')||'—','shop'),el('td',r.l?liters(r.l):'—'));const td=el('td'),bt=el('button','入力');bt.type='button';bt.addEventListener('click',()=>{if(r.date!==selectedDate&&!allowChange())return;if(r.date!==selectedDate)loadDay(r.date);$('entryPanel').scrollIntoView({behavior:'smooth',block:'start'})});td.append(bt);tr.append(td);b.append(tr)}}
+function render(){const m=monthly(currentMonth);$('totalKm').textContent=fmt(m.km);$('kmNotice').textContent=m.unknown?'※ 基準となる前回値がない記録の走行距離は未集計です。前月末などのオドメーター値を登録すると計算できます。':m.legacy?'※ 旧方式で入力した日別走行距離も集計しています。オドメーター方式との混在にご注意ください。':'';$('totalL').textContent=liters(m.l);$('eff').textContent=m.eff===null?'—':m.eff.toFixed(2);$('storeTotals').replaceChildren();stores.forEach((s,i)=>{const x=el('div');x.append(el('span',s),el('strong',liters(m.by[i])+' L'));$('storeTotals').append(x)});renderRows()}
+$('entry').addEventListener('input',e=>{if(e.target.id!=='day')dirty=true;if(e.target.id==='odo')updateDistancePreview()});$('entry').addEventListener('change',e=>{if(e.target.id!=='day')dirty=true});$('day').addEventListener('change',()=>{const d=$('day').value;if(!allowChange()){$('day').value=selectedDate;return}loadDay(d)});$('addFill').onclick=()=>addFill();$('month').onchange=()=>changeMonth($('month').value);$('prev').onclick=()=>shiftMonth(-1);$('next').onclick=()=>shiftMonth(1);$('today').onclick=()=>changeMonth(localMonth());
+$('entry').addEventListener('submit',e=>{
+ e.preventDefault();const v=$('odo').value,odo=v===''?null:Number(v);
+ if(odo!==null&&(!Number.isFinite(odo)||odo<0||odo>99999999.9)){notice('オドメーターの累計距離を確認してください。',true);return}
+ if(odo!==null){const prior=precedingReading(selectedDate),later=followingReading(selectedDate);
+  if(prior&&odo<prior.odo){notice('前回のオドメーター（'+fmt(prior.odo)+' km）より小さい値は保存できません。',true);return}
+  if(later&&odo>later.odo){notice('後日のオドメーター（'+fmt(later.odo)+' km）より大きい値は保存できません。',true);return}
+ }
+ const fills=[];for(const row of $('fills').children){const store=row.sel.value,raw=row.inp.value,n=Number(raw);if(!store&&raw==='')continue;if(!stores.includes(store)||raw===''||!Number.isFinite(n)||n<=0||n>99999.99){notice('店名と正しい給油量を入力してください。',true);return}fills.push({store,liters:Math.round(n*100)/100})}
+ const old=state.records[selectedDate],legacy=odo===null&&old&&!Object.prototype.hasOwnProperty.call(old,'odo')&&typeof old.km==='number'?old.km:null;
+ if(odo===null&&legacy===null&&!fills.length){notice('オドメーターまたは給油情報を入力してください。',true);return}
+ const record={fills};if(legacy!==null)record.km=legacy;else record.odo=odo===null?null:Math.round(odo*10)/10;
+ const next={...state,records:{...state.records,[selectedDate]:record}};
+ if(persist(next)){dirty=false;render();updateDistancePreview();notice(selectedDate.replaceAll('-','/')+' の記録を保存しました。')}
+});
 $('clearDay').onclick=()=>{if(!state.records[selectedDate]&&!dirty){notice('削除する記録がありません。');return}if(!confirm(selectedDate+' の距離・給油記録を削除しますか？'))return;const next={...state,records:{...state.records}};delete next.records[selectedDate];if(persist(next)){loadDay(selectedDate);render();notice('削除しました。')}};
 $('vehicle').value=state.vehicle;$('vehicle').addEventListener('change',()=>{if(!persist({...state,vehicle:$('vehicle').value.trim()}))$('vehicle').value=state.vehicle});
-function buildReport(){const m=monthly(currentMonth),root=$('report');root.replaceChildren();const [y,mo]=currentMonth.split('-');root.append(el('h1','燃料管理 月間集計表'));const meta=el('div',undefined,'print-meta');meta.append(el('strong',y+'年 '+Number(mo)+'月'),el('span',$('vehicle').value?'車両・氏名：'+$('vehicle').value:''));root.append(meta);const t=el('table',undefined,'report'),cg=el('colgroup');[7,7,16,14,14,14,14,14].forEach(w=>{const c=el('col');c.style.width=w+'%';cg.append(c)});t.append(cg);const head=el('thead'),h=el('tr');['日','曜','走行距離 km',...stores,'給油合計 L'].forEach(s=>h.append(el('th',s)));head.append(h);t.append(head);const b=el('tbody');for(const r of m.rows){const tr=el('tr'),w=weekday(r.date);[Number(r.date.slice(8)),weekdays[w],r.km===null?'':fmt(r.km),...r.by.map(v=>v?liters(v):''),r.l?liters(r.l):''].forEach(s=>tr.append(el('td',s)));b.append(tr)}t.append(b);const foot=el('tfoot'),tr=el('tr'),c=el('td','月合計');c.colSpan=2;tr.append(c);[fmt(m.km),...m.by.map(liters),liters(m.l)].forEach(s=>tr.append(el('td',s)));foot.append(tr);t.append(foot);root.append(t);const sum=el('div',undefined,'print-summary');sum.append(el('span','総走行距離 '+fmt(m.km)+' km'),el('span','総給油量 '+liters(m.l)+' L'),el('span','参考燃費 '+(m.eff===null?'—':m.eff.toFixed(2))+' km/L'));root.append(sum,el('p','※ 店舗別の給油量は L。参考燃費は給油量ベース（タンク残量差未調整）。','print-note'))}
+function buildReport(){
+ const m=monthly(currentMonth),root=$('report');root.replaceChildren();const [y,mo]=currentMonth.split('-');root.append(el('h1','燃料管理 月間集計表'));
+ const meta=el('div',undefined,'print-meta');meta.append(el('strong',y+'年 '+Number(mo)+'月'),el('span',$('vehicle').value?'車両・氏名：'+$('vehicle').value:''));root.append(meta);
+ const t=el('table',undefined,'report'),cg=el('colgroup');[5,5,17,13,12,12,12,12,12].forEach(w=>{const c=el('col');c.style.width=w+'%';cg.append(c)});t.append(cg);
+ const head=el('thead'),h=el('tr');['日','曜','オドメーター km','走行距離 km',...stores,'給油合計 L'].forEach(s=>h.append(el('th',s)));head.append(h);t.append(head);
+ const b=el('tbody');for(const r of m.rows){const tr=el('tr'),w=weekday(r.date);[Number(r.date.slice(8)),weekdays[w],r.odo===null?'':fmt(r.odo),r.km===null?'':fmt(r.km),...r.by.map(v=>v?liters(v):''),r.l?liters(r.l):''].forEach(s=>tr.append(el('td',s)));b.append(tr)}t.append(b);
+ const foot=el('tfoot'),tr=el('tr'),c=el('td','月合計');c.colSpan=2;tr.append(c);tr.append(el('td','—'));[fmt(m.km),...m.by.map(liters),liters(m.l)].forEach(s=>tr.append(el('td',s)));foot.append(tr);t.append(foot);root.append(t);
+ const sum=el('div',undefined,'print-summary');sum.append(el('span','総走行距離 '+fmt(m.km)+' km'),el('span','総給油量 '+liters(m.l)+' L'),el('span','参考燃費 '+(m.eff===null?'—':m.eff.toFixed(2))+' km/L'));
+ root.append(sum,el('p','※ 走行距離は前回オドメーターとの差。'+(m.unknown?'基準値がない記録は未集計。':'')+(m.legacy?'旧方式の走行距離を含みます。':'')+'参考燃費はタンク残量差未調整。','print-note'))
+}
 function proceed(){if(dirty){alert('未保存の入力があります。先に「保存する」を押してください。');return false}return true}
 $('print').onclick=()=>{if(proceed()){buildReport();window.print()}};window.addEventListener('beforeprint',buildReport);
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
-$('backup').onclick=()=>{if(proceed())download('燃料管理_バックアップ_'+localDate()+'.json',JSON.stringify({...state,version:1},null,2),'application/json')};$('restore').onclick=()=>{if(proceed())$('file').click()};$('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;try{const data=clean(JSON.parse(await f.text()));if(!confirm('全月の現在の記録をバックアップの内容に置き換えます。よろしいですか？'))return;if(persist(data)){$('vehicle').value=state.vehicle;setMonth(currentMonth,selectedDate);notice('復元しました。')}}catch(e){alert('復元できません：'+e.message)}};
-$('csv').onclick=()=>{if(!proceed())return;const m=monthly(currentMonth),rows=[['日付','曜日','走行距離(km)',...stores.map(s=>s+'(L)'),'給油合計(L)'],...m.rows.map(r=>[r.date,weekdays[weekday(r.date)],r.km??'',...r.by.map(v=>v?v.toFixed(2):''),r.l?r.l.toFixed(2):'']),['月合計','',m.km,...m.by.map(v=>v.toFixed(2)),m.l.toFixed(2)]];download('燃料管理_'+currentMonth+'.csv','\ufeff'+rows.map(r=>r.join(',')).join('\r\n'),'text/csv;charset=utf-8')};
+$('backup').onclick=()=>{if(proceed())download('燃料管理_バックアップ_'+localDate()+'.json',JSON.stringify({...state,version:2},null,2),'application/json')};$('restore').onclick=()=>{if(proceed())$('file').click()};$('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;try{const data=clean(JSON.parse(await f.text()));if(!confirm('全月の現在の記録をバックアップの内容に置き換えます。よろしいですか？'))return;if(persist(data)){$('vehicle').value=state.vehicle;setMonth(currentMonth,selectedDate);notice('復元しました。')}}catch(e){alert('復元できません：'+e.message)}};
+$('csv').onclick=()=>{if(!proceed())return;const m=monthly(currentMonth),rows=[['日付','曜日','オドメーター累計(km)','走行距離(km)',...stores.map(s=>s+'(L)'),'給油合計(L)'],...m.rows.map(r=>[r.date,weekdays[weekday(r.date)],r.odo??'',r.km??'',...r.by.map(v=>v?v.toFixed(2):''),r.l?r.l.toFixed(2):'']),['月合計','','',m.km,...m.by.map(v=>v.toFixed(2)),m.l.toFixed(2)]];download('燃料管理_'+currentMonth+'.csv','\ufeff'+rows.map(r=>r.join(',')).join('\r\n'),'text/csv;charset=utf-8')};
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});setMonth(currentMonth,localDate());if(loadError)notice(loadError,true);if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
