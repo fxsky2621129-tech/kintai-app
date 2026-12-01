@@ -17,8 +17,8 @@
 <div class="stats"><div class="stat"><span>総走行距離</span><strong id="totalKm">0</strong><small>km</small></div><div class="stat"><span>総給油量</span><strong id="totalL">0.00</strong><small>L</small></div><div class="stat eff"><span>参考燃費</span><div><strong id="eff">—</strong><small>km/L</small></div></div></div><p class="hint" id="kmNotice"></p><div class="store-totals" id="storeTotals"></div><p class="hint">参考燃費＝総走行距離 ÷ 総給油量（タンク残量による差は未調整）</p></section>
 <section class="panel" id="entryPanel"><h2>日別入力</h2><form id="entry"><div class="fields"><div class="field"><label for="day">日付（曜日自動）</label><select id="day"></select></div><div class="field"><label for="odo">その時点のオドメーター（累計 km）</label><input id="odo" type="number" inputmode="decimal" step="0.1" min="0" max="99999999.9" placeholder="例：356780"><p class="hint" id="distancePreview" aria-live="polite"></p></div></div><label>給油記録</label><div id="fills"></div><button type="button" id="addFill" class="wide">＋ 給油を追加</button><p class="hint">給油しない日はオドメーターだけ保存できます。走行距離は前回のオドメーターとの差から自動計算します。最初の記録は基準値となり、走行距離は算出されません。同じ日に複数回給油した場合は追加してください。</p><div class="actions"><button type="button" class="danger" id="clearDay">日別削除</button><button class="primary" type="submit">保存する</button></div><div class="notice" id="notice" role="status" aria-live="polite"></div></form></section>
 <section class="panel"><h2>月間記録一覧</h2><table class="monthlist"><thead><tr><th>日付</th><th>オドメーター km</th><th>走行距離 km</th><th>給油店</th><th>給油 L</th><th></th></tr></thead><tbody id="monthRows"></tbody></table></section>
-<section class="panel"><h2>印刷・データ管理</h2><div class="field"><label for="vehicle">車両番号・氏名（任意、印刷用）</label><input type="text" id="vehicle" maxlength="60" placeholder="例：車両番号 1234"></div><button class="primary wide" id="print" type="button">A4 月間集計表を印刷 / PDF保存</button><p class="hint">印刷画面で用紙をA4・縦向きに設定してください。</p><div class="tools"><button type="button" id="backup">バックアップ保存</button><button type="button" id="restore">バックアップ復元</button><button type="button" id="csv">月間CSV 保存</button></div><input type="file" id="file" accept=".json,application/json" hidden style="display:none"><p class="hint">記録はこの端末・ブラウザに保存します。端末変更やブラウザのデータ削除に備え、定期的にバックアップしてください。GitHubに記録は送信されません。</p></section>
-<footer>燃料管理 v1.1</footer></main><section class="print-only" id="report"></section>
+<section class="panel"><h2>印刷・データ管理</h2><div class="field"><label for="vehicle">車両番号・氏名（任意、印刷用）</label><input type="text" id="vehicle" maxlength="60" placeholder="例：車両番号 1234"></div><button class="primary wide" id="savePdf" type="button">月間集計表のPDFを保存</button><button class="wide" id="sharePdf" type="button">PDFをLINEなどで共有</button><p class="hint" id="pdfStatus" role="status" aria-live="polite">LINEで送る場合は「PDFをLINEなどで共有」を押し、共有先にLINEを選んでください。バックアップ（JSON）は帳票ではありません。</p><button class="wide" id="print" type="button">A4 月間集計表を印刷 / PDF保存</button><p class="hint">印刷画面で用紙をA4・縦向きに設定してください。</p><div class="tools"><button type="button" id="backup">バックアップ保存</button><button type="button" id="restore">バックアップ復元</button><button type="button" id="csv">月間CSV 保存</button></div><input type="file" id="file" accept=".json,application/json" hidden style="display:none"><p class="hint">記録はこの端末・ブラウザに保存します。端末変更やブラウザのデータ削除に備え、定期的にバックアップしてください。GitHubに記録は送信されません。</p></section>
+<footer>燃料管理 v1.2</footer></main><section class="print-only" id="report"></section>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), stores=['吉田石油','エネオスウイング','エネフリ','西フリ'], weekdays=['日','月','火','水','木','金','土'], KEY='fuel-manager-v1';
@@ -113,6 +113,72 @@ function buildReport(){
 }
 function proceed(){if(dirty){alert('未保存の入力があります。先に「保存する」を押してください。');return false}return true}
 $('print').onclick=()=>{if(proceed()){buildReport();window.print()}};window.addEventListener('beforeprint',buildReport);
+
+function createMonthlyPdf(){
+ const m=monthly(currentMonth),canvas=document.createElement('canvas');canvas.width=1654;canvas.height=2339;
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('帳票を作成できません。');
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#111';
+ const font='-apple-system,BlinkMacSystemFont,"Noto Sans JP",Meiryo,sans-serif';
+ function text(value,x,y,size=23,align='left',maxWidth){
+  ctx.font=size+'px '+font;ctx.textAlign=align;ctx.fillStyle='#111';ctx.fillText(String(value),x,y,maxWidth);
+ }
+ text('燃料管理 月間集計表',827,110,40,'center');
+ const [year,month]=currentMonth.split('-');text(year+'年 '+Number(month)+'月',70,175,28);
+ text($('vehicle').value?'車両・氏名：'+$('vehicle').value:'',1584,175,24,'right',1100);
+ const widths=[65,65,245,185,190,190,190,190,194],x=[70];
+ widths.forEach(w=>x.push(x[x.length-1]+w));
+ const top=220,rowHeight=49;
+ function row(values,index,heading=false){
+  const y=top+index*rowHeight;
+  if(heading){ctx.fillStyle='#e9eff0';ctx.fillRect(x[0],y,x[9]-x[0],rowHeight)}
+  ctx.strokeStyle='#666';ctx.lineWidth=1.5;
+  values.forEach((v,i)=>{ctx.strokeRect(x[i],y,widths[i],rowHeight);text(v,i<2?x[i]+widths[i]/2:x[i+1]-10,y+32,heading?20:23,i<2?'center':'right',widths[i]-16)});
+ }
+ row(['日','曜','オドメーター km','走行距離 km',...stores,'給油合計 L'],0,true);
+ m.rows.forEach((r,i)=>row([Number(r.date.slice(8)),weekdays[weekday(r.date)],r.odo===null?'':fmt(r.odo),r.km===null?'':fmt(r.km),...r.by.map(v=>v?liters(v):''),r.l?liters(r.l):''],i+1));
+ row(['月計','','—',fmt(m.km),...m.by.map(liters),liters(m.l)],m.rows.length+1,true);
+ const bottom=top+(m.rows.length+2)*rowHeight;
+ text('総走行距離 '+fmt(m.km)+' km',70,bottom+65,27);
+ text('総給油量 '+liters(m.l)+' L',620,bottom+65,27);
+ text('参考燃費 '+(m.eff===null?'—':m.eff.toFixed(2))+' km/L',1584,bottom+65,27,'right');
+ const notes=['※ 走行距離は前回オドメーターとの差。参考燃費はタンク残量差未調整。'];
+ if(m.unknown)notes.push('※ 基準値がない記録の走行距離は未集計です。');
+ if(m.legacy)notes.push('※ 旧方式の走行距離を含みます。');
+ notes.forEach((v,i)=>text(v,70,bottom+115+i*35,21));
+ // Embed the rendered Japanese report as a JPEG: recipient fonts are not required.
+ const encoded=canvas.toDataURL('image/jpeg',0.94).split(',')[1],binary=atob(encoded),jpeg=Uint8Array.from(binary,c=>c.charCodeAt(0));
+ const encoder=new TextEncoder(),chunks=[],offsets=[0];let length=0;
+ function push(value){const bytes=typeof value==='string'?encoder.encode(value):value;chunks.push(bytes);length+=bytes.length}
+ function object(id,body){offsets[id]=length;push(id+' 0 obj\n'+body+'\nendobj\n')}
+ push('%PDF-1.4\n');
+ object(1,'<< /Type /Catalog /Pages 2 0 R >>');
+ object(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+ object(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+ offsets[4]=length;push('4 0 obj\n<< /Type /XObject /Subtype /Image /Width '+canvas.width+' /Height '+canvas.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n');push(jpeg);push('\nendstream\nendobj\n');
+ const drawing='q\n595.28 0 0 841.89 0 0 cm\n/Im0 Do\nQ\n';
+ object(5,'<< /Length '+encoder.encode(drawing).length+' >>\nstream\n'+drawing+'endstream');
+ const start=length;push('xref\n0 6\n0000000000 65535 f \n');
+ for(let i=1;i<=5;i++)push(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
+ push('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');
+ return new Blob(chunks,{type:'application/pdf'});
+}
+function pdfFilename(){return '燃料管理_'+currentMonth+'.pdf'}
+function pdfStatus(message){$('pdfStatus').textContent=message}
+$('savePdf').onclick=()=>{
+ if(!proceed())return;
+ try{download(pdfFilename(),createMonthlyPdf(),'application/pdf');pdfStatus('PDFを保存しました。保存先のファイルからLINEへ添付できます。')}
+ catch(e){pdfStatus('PDFを作成できませんでした。「印刷 / PDF保存」をお試しください。')}
+};
+$('sharePdf').onclick=async()=>{
+ if(!proceed())return;
+ try{
+  const file=new File([createMonthlyPdf()],pdfFilename(),{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+   await navigator.share({files:[file]});pdfStatus('共有先への受け渡しが完了しました。');
+  }else{download(file.name,file,'application/pdf');pdfStatus('この端末では直接共有できないためPDFを保存しました。LINEの添付からこのPDFを選んでください。')}
+ }catch(e){if(e.name==='AbortError'){pdfStatus('共有をキャンセルしました。');return}pdfStatus('共有できませんでした。「PDFを保存」で保存し、LINEへ添付してください。')}
+};
+
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 $('backup').onclick=()=>{if(proceed())download('燃料管理_バックアップ_'+localDate()+'.json',JSON.stringify({...state,version:2},null,2),'application/json')};$('restore').onclick=()=>{if(proceed())$('file').click()};$('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;try{const data=clean(JSON.parse(await f.text()));if(!confirm('全月の現在の記録をバックアップの内容に置き換えます。よろしいですか？'))return;if(persist(data)){$('vehicle').value=state.vehicle;setMonth(currentMonth,selectedDate);notice('復元しました。')}}catch(e){alert('復元できません：'+e.message)}};
 $('csv').onclick=()=>{if(!proceed())return;const m=monthly(currentMonth),rows=[['日付','曜日','オドメーター累計(km)','走行距離(km)',...stores.map(s=>s+'(L)'),'給油合計(L)'],...m.rows.map(r=>[r.date,weekdays[weekday(r.date)],r.odo??'',r.km??'',...r.by.map(v=>v?v.toFixed(2):''),r.l?r.l.toFixed(2):'']),['月合計','','',m.km,...m.by.map(v=>v.toFixed(2)),m.l.toFixed(2)]];download('燃料管理_'+currentMonth+'.csv','\ufeff'+rows.map(r=>r.join(',')).join('\r\n'),'text/csv;charset=utf-8')};
