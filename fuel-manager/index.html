@@ -20,10 +20,10 @@
 <section class="panel" id="pricePanel"><h2>店舗別 月単価設定</h2><p class="hint" id="priceMonth"></p><form id="priceForm"><div class="price-grid" id="priceFields"></div><button class="primary wide" type="submit">この月の単価を保存・集計に反映</button><p class="hint" id="priceStatus" role="status" aria-live="polite"></p></form><p class="hint">税込単価（円/L）を店舗ごとに設定します。月を切り替えても他の月の単価は変わりません。空欄の店舗は金額未確定です。旧版の日別単価は参考情報として保持しますが、月間金額には使用しません。</p></section><section class="panel" id="entryPanel"><h2>日別入力</h2><form id="entry"><div class="fields"><div class="field"><label for="day">日付（曜日自動）</label><select id="day"></select></div><div class="field"><label for="odo">その時点のオドメーター（累計 km）</label><input id="odo" type="number" inputmode="decimal" step="0.1" min="0" max="99999999.9" placeholder="例：356780"><p class="hint" id="distancePreview" aria-live="polite"></p></div></div><label>給油記録</label><div id="fills"></div><button type="button" id="addFill" class="wide">＋ 給油を追加</button><p class="hint">給油しない日はオドメーターだけ保存できます。走行距離は前回のオドメーターとの差から自動計算します。最初の記録は基準値となり、走行距離は算出されません。同じ日に複数回給油した場合は追加してください。単価は上の「店舗別 月単価設定」で月ごとに登録するため、日別入力は給油店・給油量だけです。</p><div class="actions"><button type="button" class="danger" id="clearDay">日別削除</button><button class="primary" type="submit">保存する</button></div><div class="notice" id="notice" role="status" aria-live="polite"></div></form></section>
 <section class="panel"><h2>月間記録一覧</h2><p class="hint">日別参考金額は日別に円単位で丸めるため、店舗別月間金額とは丸め差が生じることがあります。</p><div class="table-scroll"><table class="monthlist"><thead><tr><th>日付</th><th>オドメーター km</th><th>走行距離 km</th><th>給油店</th><th>給油 L</th><th>参考金額 円</th><th></th></tr></thead><tbody id="monthRows"></tbody></table></div></section>
 <section class="panel"><h2>印刷・データ管理</h2><div class="field"><label for="vehicle">車両番号・氏名（任意、印刷用）</label><input type="text" id="vehicle" maxlength="60" placeholder="例：車両番号 1234"></div><button class="primary wide" id="savePdf" type="button">月間集計表のPDFを保存</button><button class="wide" id="sharePdf" type="button">PDFをLINEなどで共有</button><p class="hint" id="pdfStatus" role="status" aria-live="polite">LINEで送る場合は「PDFをLINEなどで共有」を押し、共有先にLINEを選んでください。バックアップ（JSON）は帳票ではありません。</p><button class="wide" id="print" type="button">A4 月間集計表を印刷 / PDF保存</button><p class="hint">印刷画面で用紙をA4・縦向きに設定してください。</p><div class="tools"><button type="button" id="backup">バックアップ保存</button><button type="button" id="restore">バックアップ復元</button><button type="button" id="csv">月間CSV 保存</button></div><input type="file" id="file" accept=".json,application/json" hidden style="display:none"><p class="hint">記録はこの端末・ブラウザに保存します。端末変更やブラウザのデータ削除に備え、定期的にバックアップしてください。GitHubに記録は送信されません。</p></section>
-<footer>燃料管理 v1.4</footer></main><section class="print-only" id="report"></section>
+<footer>燃料管理 v1.5</footer></main><section class="print-only" id="report"></section>
 <script>
 'use strict';
-const $=id=>document.getElementById(id), stores=['吉田石油','エネオスウイング','エネフリ','西フリ'], weekdays=['日','月','火','水','木','金','土'], KEY='fuel-manager-v1';
+const $=id=>document.getElementById(id), stores=['吉田石油','エネオスウイング','エネフリ','西フリ','キタセキ'], weekdays=['日','月','火','水','木','金','土'], KEY='fuel-manager-v1';
 const now=new Date(), pad=n=>String(n).padStart(2,'0'), localMonth=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)}, localDate=()=>localMonth()+'-'+pad(new Date().getDate());
 let state={records:{},vehicle:'',monthlyPrices:{}}, dirty=false,priceDirty=false, selectedDate='', currentMonth=localMonth();
 const validMonth=v=>typeof v==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(v)&&Number(v.slice(0,4))>=1900&&Number(v.slice(0,4))<=9999;
@@ -118,7 +118,7 @@ $('vehicle').value=state.vehicle;$('vehicle').addEventListener('change',()=>{if(
 function buildReport(){
  const m=monthly(currentMonth),root=$('report');root.replaceChildren();const [y,mo]=currentMonth.split('-');root.append(el('h1','燃料管理 月間集計表'));
  const meta=el('div',undefined,'print-meta');meta.append(el('strong',y+'年 '+Number(mo)+'月'),el('span',$('vehicle').value?'車両・氏名：'+$('vehicle').value:''));root.append(meta);
- const t=el('table',undefined,'report'),cg=el('colgroup');[5,5,17,13,12,12,12,12,12].forEach(w=>{const c=el('col');c.style.width=w+'%';cg.append(c)});t.append(cg);
+ const t=el('table',undefined,'report'),cg=el('colgroup');[5,5,17,13,...Array(stores.length+1).fill(60/(stores.length+1))].forEach(w=>{const c=el('col');c.style.width=w+'%';cg.append(c)});t.append(cg);
  const head=el('thead'),h=el('tr');['日','曜','オドメーター km','走行距離 km',...stores,'給油合計 L'].forEach(s=>h.append(el('th',s)));head.append(h);t.append(head);
  const b=el('tbody');for(const r of m.rows){const tr=el('tr'),w=weekday(r.date);[Number(r.date.slice(8)),weekdays[w],r.odo===null?'':fmt(r.odo),r.km===null?'':fmt(r.km),...r.by.map(v=>v?liters(v):''),r.l?liters(r.l):''].forEach(s=>tr.append(el('td',s)));b.append(tr)}t.append(b);
  const foot=el('tfoot'),tr=el('tr'),c=el('td','月合計');c.colSpan=2;tr.append(c);tr.append(el('td','—'));[fmt(m.km),...m.by.map(liters),liters(m.l)].forEach(s=>tr.append(el('td',s)));foot.append(tr);t.append(foot);root.append(t);
@@ -139,12 +139,12 @@ function createMonthlyPdf(){
  text('燃料管理 月間集計表',827,110,40,'center');
  const [year,month]=currentMonth.split('-');text(year+'年 '+Number(month)+'月',70,175,28);
  text($('vehicle').value?'車両・氏名：'+$('vehicle').value:'',1584,175,24,'right',1100);
- const widths=[65,65,245,185,190,190,190,190,194],x=[70];
+ const widths=[65,65,245,185,...Array(stores.length+1).fill(954/(stores.length+1))],x=[70];
  widths.forEach(w=>x.push(x[x.length-1]+w));
  const top=220,rowHeight=40;
  function row(values,index,heading=false){
   const y=top+index*rowHeight;
-  if(heading){ctx.fillStyle='#e9eff0';ctx.fillRect(x[0],y,x[9]-x[0],rowHeight)}
+  if(heading){ctx.fillStyle='#e9eff0';ctx.fillRect(x[0],y,x[x.length-1]-x[0],rowHeight)}
   ctx.strokeStyle='#666';ctx.lineWidth=1.5;
   values.forEach((v,i)=>{ctx.strokeRect(x[i],y,widths[i],rowHeight);text(v,i<2?x[i]+widths[i]/2:x[i+1]-10,y+32,heading?20:23,i<2?'center':'right',widths[i]-16)});
  }
@@ -162,10 +162,10 @@ function createMonthlyPdf(){
  function costRow(values,index,head=false){const y=ct+20+index*46;if(head){ctx.fillStyle='#e9eff0';ctx.fillRect(cx[0],y,cx[4]-cx[0],46)}ctx.strokeStyle='#666';values.forEach((v,i)=>{ctx.strokeRect(cx[i],y,cols[i],46);text(v,i?cx[i+1]-9:cx[i]+9,y+31,22,i?'right':'left',cols[i]-18)})}
  costRow(['給油店','給油量 L','月単価 円/L','金額 円'],0,true);
  stores.forEach((name,i)=>costRow([name,liters(m.by[i]),priceLabel(m.prices[i]),amountLabel(m.costBy[i])],i+1));
- costRow(['合計',liters(m.l),avgLabel(m.cost),amountLabel(m.cost)],5,true);
+ costRow(['合計',liters(m.l),avgLabel(m.cost),amountLabel(m.cost)],stores.length+1,true);
  if(m.cost.unknown){notes.push('※ 単価未入力 '+liters(m.cost.unknown/100)+' L は金額集計外。店舗別：'+stores.filter((_,i)=>m.costBy[i].unknown>0).map(s=>s+' '+liters(m.costBy[stores.indexOf(s)].unknown/100)+' L').join('／'))}
  notes.push('※ 店舗別金額＝月間給油量×月単価（円単位四捨五入）。合計単価は加重平均。');
- notes.forEach((v,i)=>text(v,70,ct+325+i*29,19,'left',1514));
+ notes.forEach((v,i)=>text(v,70,ct+20+(stores.length+2)*46+29+i*29,19,'left',1514));
  // Embed the rendered Japanese report as a JPEG: recipient fonts are not required.
  const encoded=canvas.toDataURL('image/jpeg',0.94).split(',')[1],binary=atob(encoded),jpeg=Uint8Array.from(binary,c=>c.charCodeAt(0));
  const encoder=new TextEncoder(),chunks=[],offsets=[0];let length=0;
